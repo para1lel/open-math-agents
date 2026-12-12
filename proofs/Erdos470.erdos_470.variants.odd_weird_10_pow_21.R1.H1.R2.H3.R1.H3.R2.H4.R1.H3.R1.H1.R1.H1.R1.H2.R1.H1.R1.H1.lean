@@ -4,11 +4,11 @@ import OMAReductions.R_Erdos470_erdos_470_variants_odd_weird_10_pow_21_R1_H1_R2_
 -- Credit: @para1lel
 -- H1 := let closes := fun (slots : List (ℕ × ℕ × Bool)) (next remaining bound : ℕ) =>     ∀ xs ys : List (ℕ × ℕ),       List.Forall₂ (fun s x =>         x.1.Prime ∧ s.1 = x.1 ∧ s.2.1 ≤ x.2 ∧ (s.2.2 = true → s.2.1 = x.2)) slots xs ∧       (ys.foldr (fun x rest cutoff =>         cutoff ≤ x.1 ∧ 2 < x.1 ∧ x.1.Prime ∧ Odd x.1 ∧ 0 < x.2 ∧ rest (x.1 + 2))         (fun _ : ℕ => True) next) ∧ ys.length = remaining →       ((∀ x ∈ xs ++ ys, x.1.Prime) ∧ (xs ++ ys).Pairwise (fun x y => x.1 < y.1)) →       let n := ((xs ++ ys).map fun (p, e) => p ^ e).prod       n < bound → n.Weird → (∀ d ∈ n.properDivisors, d.Deficient) → False   (closes [(3, 2, false), (11, 1, false), (13, 1, false)] 25 5 (10 ^ 21) ∧     closes [(3, 3, false), (11, 1, false), (13, 1, false), (23, 1, false)] 31 4 (10 ^ 21) ∧     closes [(3, 3, false), (11, 1, false), (13, 1, false), (23, 1, false), (29, 1, false)] 33 3 (10 ^ 21) ∧     closes [(3, 3, false), (11, 1, false), (13, 1, false), (23, 1, false), (29, 1, false), (31, 1, false)] 81 2 (10 ^ 21) ∧     closes [(3, 2, false), (11, 1, false), (13, 1, false), (19, 1, false)] 25 4 (10 ^ 21) ∧     closes [(3, 3, false), (11, 1, false), (13, 1, false), (19, 1, false), (23, 1, false)] 33 3 (10 ^ 21) ∧     closes [(3, 3, true), (11, 1, false), (13, 1, false), (19, 1, false), (23, 1, false), (31, 1, false)] 83 2 (10 ^ 21)) →   closes [(3, 2, false), (11, 1, false), (13, 1, false)] 19 5 (10 ^ 21)
 
--- Start the interval of attainable excesses at 24 on 1071·19. Layer fresh
--- divisors to extend it through 3,7,17,z powers, then lift it through the
--- four larger primes. Positive prefix deficits are multiples of a gcd,
--- with a remainder test for small gcds. For gaps 2,5,6,14,15,23, inverse residues
--- after the next two primes and an interval bound suffice.
+-- Start the interval of attainable excesses at 42 on 1287·z for z = 19 or 23.
+-- Extend through powers of 3, 11, 13 and z, then lift through the four larger
+-- primes. Use gcd and remainder tests for the prefix deficits. The remaining
+-- gaps 2,5,6,7,8,18,19,29,30,31,32,35,38,41 are handled by inverse residues
+-- and a terminal quotient bound.
 -- The sigmaPE, merged interval, lifting and complement lemmas are adapted
 -- from @adammcarter and @bdolan02 (PRs 235310 and 235023).
 -- Source: https://github.com/lefttosolve2/open-math-agents/blob/7866666847d18f38c7ddbd2d9e3de812a2872058/proofs/Erdos470.erdos_470.variants.odd_weird_10_pow_21.R1.H1.R2.H3.R1.H3.R2.H3.R3.H2.R1.H2.R2.H3.R1.H1.R1.H4.R1.H3.R2.H4.R1.H3.lean (via LTS Wiki)
