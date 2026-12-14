@@ -1,0 +1,439 @@
+import OMAReductions.R_Erdos470_erdos_470_variants_odd_weird_10_pow_21_R1_H1_R2_H4_R1_H1_R3_H2_R1_H3_R1_H2_R1_H2_R1_H2_R1_H1_R1_H3_R1_H1_R1_H2_R1_H1_R1_H3_R1_H1_R1_H2_R1_H2_R1_H4_R1_H3_R1
+
+-- Credit: @para1lel
+-- Two disjoint sets of primes have simple exponents, forcing excess 6 modulo 12.
+-- A common interval of subset sums absorbs every larger excess.
+namespace FourTail
+open Finset
+
+private abbrev M : ℕ := 18643725
+private abbrev Div (a d : ℕ) := d ∣ a ∧ d < a
+private abbrev Base := Div M
+
+private def Covers (P : ℕ → Prop) (b : ℕ) : Prop :=
+  ∀ t, 37 ≤ t → t ≤ b → ∃ s : Finset ℕ, (∀ d ∈ s, P d) ∧ ∑ d ∈ s, d = t
+
+private def extend : ℕ → ℕ → List ℕ → Bool
+  | _, b, [] => decide (3000000 ≤ b)
+  | lo, b, x :: l => decide (lo < x ∧ x ∣ M ∧ x < M ∧ x + 36 ≤ b) && extend x (b+x) l
+
+private lemma extend_sound (l : List ℕ) (lo b : ℕ)
+    (h : Covers (fun d => Base d ∧ d ≤ lo) b) (ok : extend lo b l = true) :
+    Covers (Base) 3000000 := by
+  induction l generalizing lo b with
+  | nil =>
+    have endpt : 3000000 ≤ b := by simpa [extend] using ok
+    intro t ht hu
+    obtain ⟨s,hs,he⟩ := h t ht (hu.trans endpt)
+    exact ⟨s,fun d hd => (hs d hd).1,he⟩
+  | cons x l ih =>
+    rw [extend, Bool.and_eq_true, decide_eq_true_eq] at ok
+    obtain ⟨⟨gt,dv,lt,gap⟩,tail⟩ := ok
+    apply ih x (b+x) _ tail
+    intro t ht hu
+    by_cases small : t ≤ b
+    · obtain ⟨s,hs,he⟩ := h t ht small
+      exact ⟨s,fun d hd => ⟨(hs d hd).1,(hs d hd).2.trans gt.le⟩,he⟩
+    obtain ⟨s,hs,he⟩ := h (t-x) (by omega) (by omega)
+    have fresh : x ∉ s := fun hx => (not_le.mpr gt) (hs x hx).2
+    refine ⟨insert x s, ?_, by rw [sum_insert fresh,he]; omega⟩
+    intro d hd
+    rcases mem_insert.mp hd with rfl|hd
+    · exact ⟨⟨dv,lt⟩,le_rfl⟩
+    · exact ⟨(hs d hd).1,(hs d hd).2.trans gt.le⟩
+
+private def small : Finset ℕ := {1, 3, 5, 9, 15, 25, 41, 45}
+
+set_option maxHeartbeats 1000000 in
+private lemma base_interval : Covers (Base) 3000000 := by
+  have box : ∀ i : Fin 71, ∃ s ∈ small.powerset, ∑ d ∈ s, d = i.val + 37 := by decide +kernel
+  have good : ∀ d ∈ small, d ∣ M ∧ d < M ∧ d ≤ 45 := by decide
+  let l := [47, 75, 141, 235, 423, 705, 1175, 2115, 3525, 6063, 10575, 17343, 18189,
+    26445, 28905, 30315, 44075, 48175, 50525, 79335, 82861, 86715, 90945, 132225,
+    144525, 151575, 248583, 396675, 414305, 433575, 454725]
+  apply extend_sound l 45 107 _ (by decide +kernel)
+  intro t hl hu
+  obtain ⟨s,hs,he⟩ := box ⟨t-37,by omega⟩
+  refine ⟨s, ?_, he.trans (Nat.sub_add_cancel hl)⟩
+  intro d hd
+  exact and_assoc.mpr (good d (mem_powerset.mp hs hd))
+
+-- The quotient gives the coefficient of the new copy. The remainder,
+-- buffered by 37, is still in the old interval.
+private lemma add_copy {X P : ℕ → Prop} {L : ℕ} (base : Covers X L) (len : 37 ≤ L) {b r : ℕ} (hc : Covers P b) (hr : 0 < r)
+    (gap : 37 + r*37 ≤ b) (dis : ∀ d, X d → ¬P (r*d)) :
+    Covers (fun d => P d ∨ ∃ a, X a ∧ d = r*a) (b+r*L) := by
+  intro t ht hu
+  by_cases low : t ≤ b
+  · obtain ⟨s,hs,h⟩ := hc t ht low
+    exact ⟨s,fun d hd => .inl (hs d hd),h⟩
+  let k := min ((t-37)/r) L
+  have kl : 37 ≤ k := by
+    apply le_min _ len
+    rw [Nat.le_div_iff_mul_le hr, mul_comm]
+    omega
+  have ku : k ≤ L := min_le_right _ _
+  have upper : r*k ≤ t-37 := by
+    apply le_trans (Nat.mul_le_mul_left _ (min_le_left _ _))
+    exact Nat.mul_div_le _ _
+  have lower : t-r*k ≤ b := by
+    unfold k
+    rcases le_total ((t-37)/r) L with hm|hm
+    · rw [min_eq_left hm]
+      have h := Nat.lt_mul_div_succ (t-37) hr
+      rw [mul_add, mul_one] at h
+      omega
+    · rw [min_eq_right hm]; omega
+  obtain ⟨s,hs,hse⟩ := hc (t-r*k) (by omega) lower
+  obtain ⟨u,hu,hue⟩ := base k kl ku
+  have hd : Disjoint s (u.image (r * ·)) := by
+    refine disjoint_left.mpr ?_
+    intro d hd hdu
+    obtain ⟨a,ha,rfl⟩ := mem_image.mp hdu
+    exact dis a (hu a ha) (hs _ hd)
+  refine ⟨s ∪ u.image (r * ·), ?_, ?_⟩
+  · intro d h
+    rcases mem_union.mp h with hh|hh
+    · exact .inl (hs d hh)
+    obtain ⟨a,ha,rfl⟩ := mem_image.mp hh
+    exact .inr ⟨a,hu a ha,rfl⟩
+  · rw [sum_union hd, hse, sum_image (fun _ _ _ _ h => Nat.eq_of_mul_eq_mul_left hr h),
+      ← Finset.mul_sum, hue]
+    omega
+
+private lemma boost {m r b : ℕ} (hc : Covers (Div m) b)
+    (hr : 0 < r) (gap : 37 + r*37 ≤ b) (dis : ¬r ∣ m) : Covers (Div (m*r)) (b*r) := by
+  have sep : ∀ d, Div m d → ¬Div m (r*d) :=
+    fun d _ h => dis (dvd_trans (dvd_mul_right r d) h.1)
+  have both := add_copy hc (by omega) hc hr gap sep
+  intro t ht hu
+  obtain ⟨s,hs,he⟩ := both t ht (by rw [mul_comm b] at hu; omega)
+  refine ⟨s, ?_,he⟩
+  intro d hd
+  rcases hs d hd with ha | ⟨a,ha,rfl⟩
+  · exact ⟨dvd_mul_of_dvd_left ha.1 _,ha.2.trans_le (Nat.le_mul_of_pos_right m hr)⟩
+  · rw [mul_comm r]
+    exact ⟨Nat.mul_dvd_mul ha.1 (dvd_refl _), Nat.mul_lt_mul_of_pos_right ha.2 hr⟩
+
+private lemma express {n t b : ℕ} (hc : Covers (Div n) b) (mn : M ∣ n) (nn : 0 < n)
+    (ht : t % 12 = 6 ∨ 37 ≤ t) (hu : t ≤ b) :
+    ∃ s : Finset ℕ, (∀ d ∈ s, Div n d) ∧ ∑ d ∈ s, d = t := by
+  by_cases h : 37 ≤ t
+  · exact hc t h hu
+  have ex : ∃ s ∈ small.powerset, ∑ d ∈ s, d = t := by
+    have cases : t = 6 ∨ t = 18 ∨ t = 30 := by omega
+    rcases cases with rfl | rfl | rfl <;> decide +kernel
+  obtain ⟨s,hs,he⟩ := ex
+  refine ⟨s, ?_,he⟩
+  intro d hd
+  have g : ∀ d ∈ small, d ∣ M ∧ d < M := by decide
+  have a := g d (mem_powerset.mp hs hd)
+  exact ⟨a.1.trans mn,a.2.trans_le (Nat.le_of_dvd nn mn)⟩
+
+-- Source: submitted/f865a9ce5e76bcb0f4ba.lean (via LTS Wiki)
+-- The complement of an excess representation sums to the number itself.
+private lemma no_gap {n b : ℕ} (weird : n.Weird) (hc : Covers (Div n) b) (mn : M ∣ n)
+    (nn : 0 < n) (odd : Odd n) (dv : 12 ∣ ArithmeticFunction.sigma 1 n ∨ 2*n + 37 ≤ ArithmeticFunction.sigma 1 n)
+    (ub : ArithmeticFunction.sigma 1 n ≤ 2*n+b) : False := by
+  have ab := Nat.abundant_iff_sum_divisors.mp weird.1
+  rw [ArithmeticFunction.sigma_one_apply] at dv ub
+  obtain ⟨k,hk⟩ := odd
+  have div3 : 3 ∣ n := dvd_trans (by decide : 3 ∣ M) mn
+  obtain ⟨s,hs,he⟩ := express hc mn nn (t := ((∑ d ∈ n.divisors, d) - 2*n)) (by omega) (by omega)
+  have subset : s ⊆ n.properDivisors := fun d hd => Nat.mem_properDivisors.mpr (hs d hd)
+  refine weird.2 ⟨nn,n.properDivisors \ s,sdiff_subset,?_⟩
+  have sub := sum_sdiff (f := fun d : ℕ => d) subset
+  have tot := Nat.sum_divisors_eq_sum_properDivisors_add_self (n := n)
+  omega
+
+-- At each lift a prime dividing the new scale is absent from the old
+-- product. This makes the two sets of divisors disjoint.
+private lemma coverage {C T B p U : ℕ} (hc : C.Prime) (ht : T.Prime) (hb : B.Prime)
+    (hp : p.Prime) (cl : 53 ≤ C) (cr : C ≤ 67) (ct : C < T) (lt : 67 ≤ T)
+    (tb : T < B) (bp : B < p) (pu : p ∣ U) (pu' : p ≤ U)
+    (size : M*C*T*B*U < 10^21) : Covers (Div (M*C*T*B*U)) (3000000*C*T*B*U) := by
+  have um : U ≤ 226000000 := by
+    have := (Nat.mul_le_mul_right U (Nat.mul_le_mul (Nat.mul_le_mul
+      (Nat.mul_le_mul_left M cl) lt) (show 67 ≤ B by omega))).trans_lt size
+    unfold M at this
+    omega
+  have bm : B ≤ 1000000 := by
+    by_contra! h
+    have := (Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul_left M cl)
+      lt) h.le) (show 1000000 ≤ U by omega)).trans_lt size
+    norm_num [M] at this
+  have nt {r : ℕ} (hr : r.Prime) (low : 53 ≤ r) : ¬r ∣ M := by
+    have step (a : ℕ) (ha : 0 < a) (le : a ≤ 47) : r.Coprime a :=
+      hr.coprime_iff_not_dvd.mpr (fun h => by have := Nat.le_of_dvd ha h; omega)
+    apply hr.coprime_iff_not_dvd.mp
+    change r.Coprime (3*3*5*5*41*43*47)
+    simp only [Nat.coprime_mul_iff_right]
+    repeat' first | constructor | exact step _ (by decide) (by decide)
+  have ntc {r : ℕ} (hr : r.Prime) (low : C < r) : ¬r ∣ M*C := by
+    intro h
+    rcases hr.dvd_mul.mp h with d | d
+    · exact nt hr (by omega) d
+    · exact low.not_ge (Nat.le_of_dvd hc.pos d)
+  have c0 := boost base_interval hc.pos (by omega) (nt hc cl)
+  have c1 := boost c0 ht.pos (by omega) (ntc ht ct)
+  have nb : ¬B ∣ M*C*T := by
+    intro h
+    rcases hb.dvd_mul.mp h with d|d
+    · exact ntc hb (by omega) d
+    · exact tb.not_ge (Nat.le_of_dvd ht.pos d)
+  have sp := Nat.mul_le_mul (Nat.mul_le_mul_left 3000000 cl) lt
+  have c2 := boost c1 hb.pos (by omega) nb
+  have nu : ¬U ∣ M*C*T*B := by
+    intro h
+    rcases hp.dvd_mul.mp (pu.trans h) with d|d
+    · rcases hp.dvd_mul.mp d with dd|dd
+      · exact ntc hp (by omega) dd
+      · have := Nat.le_of_dvd ht.pos dd; omega
+    · have := Nat.le_of_dvd hb.pos d; omega
+  have space := Nat.mul_le_mul sp (show 67 ≤ B by omega)
+  exact boost c2 (by omega) (by omega) nu
+
+open ArithmeticFunction
+
+private def ps (p : ℕ) : ℕ → ℕ
+  | 0 => 1
+  | e+1 => ps p e + p^(e+1)
+
+private lemma ps_sigma {p : ℕ} (h : Nat.Prime p) (e : ℕ) : sigma 1 (p^e) = ps p e := by
+  rw [sigma_one_apply_prime_pow h]
+  induction e with
+  | zero => simp [ps]
+  | succ e ih => rw [sum_range_succ, ih, ps]
+
+private lemma ps_bound {p k : ℕ} (h : k+1 ≤ p) (e : ℕ) : k * ps p e ≤ (k+1)*p^e := by
+  induction e with
+  | zero => simp [ps]
+  | succ e ih =>
+    rw [ps,pow_succ]
+    have hi := Nat.mul_le_mul_right (p^e) h
+    linarith only [ih,hi]
+
+private lemma prod_sigma {a b : ℕ} (hc : a.Coprime b) : sigma 1 (a*b) = sigma 1 a * sigma 1 b :=
+  isMultiplicative_sigma.map_mul_of_coprime hc
+
+private lemma weak {n a : ℕ} (h : ∀ d ∈ n.properDivisors, d.Deficient)
+    (ha : a ∣ n) (lt : a < n) : sigma 1 a < 2*a := by
+  have defic := h a (Nat.mem_properDivisors.mpr ⟨ha,lt⟩)
+  unfold Nat.Deficient at defic
+  rw [sigma_one_apply,Nat.sum_divisors_eq_sum_properDivisors_add_self]
+  omega
+
+private def A (C k e f g h : ℕ) :=
+  3^2 * 5^(k+2) * 41^(e+1) * 43^(f+1) * 47^(g+1) * C^(h+1)
+private def S (C k e f g h : ℕ) :=
+  ps 3 2 * ps 5 (k+2) * ps 41 (e+1) * ps 43 (f+1) * ps 47 (g+1) * ps C (h+1)
+
+private lemma copA {C t : ℕ} (hp : t.Prime) (cl : 53 ≤ C) (lt : C < t) (k e f g h : ℕ) :
+    (A C k e f g h).Coprime t := by
+  have cop (x : ℕ) (hr : 0 < x) (le : x ≤ C) : x.Coprime t :=
+    (hp.coprime_iff_not_dvd.mpr (fun hd => by have := Nat.le_of_dvd hr hd; omega)).symm
+  unfold A
+  simp only [Nat.coprime_mul_iff_left,Nat.coprime_pow_left_iff (Nat.succ_pos _)]
+  repeat' first | constructor | exact cop _ (by omega) (by omega)
+
+private lemma sigmaA {C : ℕ} (hc : C.Prime) (cl : 53 ≤ C) (k e f g h : ℕ) :
+    sigma 1 (A C k e f g h) = S C k e f g h := by
+  have rule (x y z : ℕ) (cp : x.Coprime y) (hy : Nat.Prime y) :
+      sigma 1 (x * y^z) = sigma 1 x * ps y z := by rw [prod_sigma (cp.pow_right _), ps_sigma hy]
+  have cop (x : ℕ) (hr : 0 < x) (le : x ≤ 47) : x.Coprime C :=
+    (hc.coprime_iff_not_dvd.mpr (fun hd => by have := Nat.le_of_dvd hr hd; omega)).symm
+  have cc : (3^2 * 5^(k+2) * 41^(e+1) * 43^(f+1) * 47^(g+1)).Coprime C := by
+    simp only [Nat.coprime_mul_iff_left,Nat.coprime_pow_left_iff (Nat.succ_pos _)]
+    repeat' first | constructor | exact cop _ (by decide) (by decide)
+  unfold A S
+  rw [rule _ _ _ cc hc,rule,rule,rule,rule,ps_sigma (by decide : Nat.Prime 3)]
+  all_goals first | decide +kernel | (simp only [Nat.coprime_mul_iff_left,
+    Nat.coprime_pow_left_iff (Nat.succ_pos _)]; decide +kernel)
+
+private lemma even_tail {T B p q v u i j : ℕ} (tc : 67 ≤ T) (bc : T < B)
+    (pl : B < p) (pq : p < q) (ot : Odd T) (ob : Odd B) (op : Odd p) (oq : Odd q)
+    (small : T^v * B^u * p^i * q^j < 50222) :
+    2 ∣ ps T (v+1) * ps B (u+1) * ps p (i+1) * ps q (j+1) := by
+  have simple : v = 0 ∨ u = 0 ∨ i = 0 ∨ j = 0 := by
+    by_contra! bad
+    have a := Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul (Nat.le_self_pow bad.1 T)
+      (Nat.le_self_pow bad.2.1 B)) (Nat.le_self_pow bad.2.2.1 p)) (Nat.le_self_pow bad.2.2.2 q)
+    have b := Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul tc (show 67 ≤ B by omega))
+      (show 67 ≤ p by omega)) (show 67 ≤ q by omega)
+    omega
+  have twice {x : ℕ} (h : Odd x) : 2 ∣ ps x (0+1) := by
+    obtain ⟨k,hk⟩ := h
+    change 2 ∣ 1 + x^1
+    rw [pow_one]
+    omega
+  rcases simple with rfl | rfl | rfl | rfl
+  · exact dvd_mul_of_dvd_left (dvd_mul_of_dvd_left (dvd_mul_of_dvd_left (twice ot) _) _) _
+  · exact dvd_mul_of_dvd_left (dvd_mul_of_dvd_left (dvd_mul_of_dvd_right (twice ob) _) _) _
+  · exact dvd_mul_of_dvd_left (dvd_mul_of_dvd_right (twice op) _) _
+  · exact dvd_mul_of_dvd_right (twice oq) _
+
+private lemma upper {x q j : ℕ} (hq : q.Prime) (lq : 67 ≤ q) (pos : 0 < x) (cop : x.Coprime q)
+    (defic : ∀ d ∈ (x*q^(j+1)).properDivisors, d.Deficient) :
+    sigma 1 (x*q^(j+1)) ≤ 2*(x*q^(j+1)) + x*q^(j+1)/24 := by
+  have hq1 : 1 < q^(j+1) := (show 1 < q by omega).trans_le (Nat.le_self_pow (by omega) _)
+  have use := weak defic (dvd_mul_right x _) (lt_mul_of_one_lt_right pos hq1)
+  rw [prod_sigma (cop.pow_right _),ps_sigma hq]
+  have more := Nat.mul_le_mul use.le (ps_bound (k := 66) lq (j+1))
+  have cut : 66*(sigma 1 x*ps q (j+1)) ≤ 134*(x*q^(j+1)) := by linarith only [more]
+  omega
+
+-- At least one of 41, 47, 53 must be simple: repeating all three
+-- would already make the extra multiplier at least 102131.
+private lemma simple_six {k e f g h : ℕ}
+    (small : 5^k * 41^e * 43^f * 47^g * 53^h < 50222) :
+    6 ∣ S 53 k e f g h := by
+  have one : e = 0 ∨ g = 0 ∨ h = 0 := by
+    by_contra! bad
+    have a := Nat.le_self_pow bad.1 41
+    have b := Nat.le_self_pow bad.2.1 47
+    have c := Nat.le_self_pow bad.2.2 53
+    have el := a.trans (Nat.le_mul_of_pos_left _ (show 0 < 5^k by positivity))
+    have low := Nat.mul_le_mul (Nat.mul_le_mul
+      (el.trans (Nat.le_mul_of_pos_right _ (show 0 < 43^f by positivity))) b) c
+    omega
+  unfold S
+  rcases one with rfl|rfl|rfl
+  · exact dvd_mul_of_dvd_left (dvd_mul_of_dvd_left (dvd_mul_of_dvd_left
+      (dvd_mul_of_dvd_right (by decide) _) _) _) _
+  · exact dvd_mul_of_dvd_left (dvd_mul_of_dvd_right (by decide) _) _
+  · exact dvd_mul_of_dvd_right (by decide) _
+
+set_option maxHeartbeats 1750000 in
+private lemma finish {C T B p q k e f g h v u i j : ℕ}
+    (ht : T.Prime) (hb : B.Prime) (hp : p.Prime) (hq : q.Prime)
+    (ot : Odd T) (ob : Odd B) (op : Odd p) (oq : Odd q)
+    (choice : C = 53) (ct₀ : C < T) (lt : 67 ≤ T) (tb : T < B) (bp : B < p) (pq : p < q)
+    (size : A C k e f g h * T^(v+1) * B^(u+1) * p^(i+1) * q^(j+1) < 10^21)
+    (weird : (A C k e f g h * T^(v+1) * B^(u+1) * p^(i+1) * q^(j+1)).Weird)
+    (defic : ∀ d ∈ (A C k e f g h * T^(v+1) * B^(u+1) * p^(i+1) * q^(j+1)).properDivisors,
+      d.Deficient) : False := by
+  have cl : 53 ≤ C := by omega
+  have cr : C ≤ 67 := by omega
+  have cprime : C.Prime := by rw [choice]; decide
+  have cpos := cprime.pos
+  have tp := ht.pos
+  have bh := hb.pos
+  have pp := hp.pos
+  have qp := hq.pos
+  let a := A C k e f g h
+  let x := a * T^(v+1) * B^(u+1) * p^(i+1)
+  let w := (5^k * 41^e * 43^f * 47^g * C^h) * (T^v * B^u * p^i * q^j)
+  let U := w * p * q
+  have wp : 0 < w := by unfold w; positivity
+  have pos : 0 < x := by unfold x a A; positivity
+  have fac : x*q^(j+1) = M*C*T*B*U := by unfold x a A M U w; ring
+  change x*q^(j+1) < 10^21 at size
+  rw [fac] at size
+  have ws : w < 50222 := by
+    have low := Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul_left M cl) lt)
+      (show 67 ≤ B by omega)) (Nat.mul_le_mul (Nat.mul_le_mul_left w (show 67 ≤ p by omega))
+        (show 67 ≤ q by omega))
+    have lim := low.trans_lt size
+    unfold M at lim
+    omega
+  have front : 5^k * 41^e * 43^f * 47^g * C^h < 50222 :=
+    (Nat.le_mul_of_pos_right _ (show 0 < T^v * B^u * p^i * q^j by positivity)).trans_lt ws
+  have rest : T^v * B^u * p^i * q^j < 50222 :=
+    (Nat.le_mul_of_pos_left _ (show 0 < 5^k * 41^e * 43^f * 47^g * C^h by positivity)).trans_lt ws
+  have ct : a.Coprime T := copA ht cl ct₀ _ _ _ _ _
+  have cb : (a * T^(v+1)).Coprime B := (copA hb cl (by omega) _ _ _ _ _).mul_left
+    (((Nat.coprime_primes ht hb).mpr tb.ne).pow_left _)
+  have cp : (a * T^(v+1) * B^(u+1)).Coprime p := ((copA hp cl (by omega) _ _ _ _ _).mul_left
+    (((Nat.coprime_primes ht hp).mpr (by omega)).pow_left _)).mul_left
+    (((Nat.coprime_primes hb hp).mpr bp.ne).pow_left _)
+  have cq : x.Coprime q := (((copA hq cl (by omega) _ _ _ _ _).mul_left
+    (((Nat.coprime_primes ht hq).mpr (by omega)).pow_left _)).mul_left
+    (((Nat.coprime_primes hb hq).mpr (by omega)).pow_left _)).mul_left
+    (((Nat.coprime_primes hp hq).mpr pq.ne).pow_left _)
+  let y := ps T (v+1)*ps B (u+1)*ps p (i+1)*ps q (j+1)
+  have split : sigma 1 (x*q^(j+1)) = S C k e f g h * y := by
+    rw [prod_sigma (cq.pow_right _),ps_sigma hq]
+    unfold x
+    rw [prod_sigma (cp.pow_right _),ps_sigma hp,prod_sigma (cb.pow_right _),ps_sigma hb,
+      prod_sigma (ct.pow_right _),ps_sigma ht]
+    unfold a y
+    rw [sigmaA cprime cl]
+    simp only [mul_assoc]
+  change (x*q^(j+1)).Weird at weird
+  have cases : 12 ∣ sigma 1 (x*q^(j+1)) ∨ 2*(x*q^(j+1))+37 ≤ sigma 1 (x*q^(j+1)) := by
+    rw [split]
+    left
+    rw [choice] at front ⊢
+    exact Nat.mul_dvd_mul (simple_six front) (even_tail lt tb bp pq ot ob op oq rest)
+  have high := upper (j := j) hq (by omega) pos cq defic
+  have odd : Odd (x*q^(j+1)) := by
+    have co : Odd C := cprime.odd_of_ne_two (by omega)
+    unfold x a A
+    repeat' first | apply Odd.mul | apply Odd.pow | assumption | decide
+  rw [fac] at cases high odd weird
+  have pu : p ∣ U := dvd_mul_of_dvd_left (dvd_mul_left p w) q
+  have uu : 0 < U := by unfold U; positivity
+  have hc := coverage cprime ht hb hp cl cr ct₀ lt tb bp pu (Nat.le_of_dvd uu pu) size
+  apply no_gap weird hc (dvd_mul_of_dvd_left (dvd_mul_of_dvd_left
+    (dvd_mul_of_dvd_left (dvd_mul_right M C) T) B) U) (by unfold M; positivity) odd cases
+  unfold M at high ⊢
+  simp only [mul_assoc] at high ⊢
+  omega
+
+private abbrev Fit (s : ℕ × ℕ × Bool) (x : ℕ × ℕ) :=
+  x.1.Prime ∧ s.1 = x.1 ∧ s.2.1 ≤ x.2 ∧ (s.2.2 = true → s.2.1 = x.2)
+
+private lemma fixed {r m : ℕ} {s xs} (h : List.Forall₂ Fit ((r,m,true) :: s) xs) :
+    ∃ ys, List.Forall₂ Fit s ys ∧ xs = (r,m)::ys := by
+  obtain ⟨⟨a,b⟩,ys,hx,hy,rfl⟩ := List.forall₂_cons_left_iff.mp h
+  exact ⟨ys,hy,by rw [show r = a from hx.2.1, show m = b from hx.2.2.2 rfl]⟩
+
+private lemma flexible {r : ℕ} {s xs} (h : List.Forall₂ Fit ((r,1,false) :: s) xs) :
+    ∃ k ys, List.Forall₂ Fit s ys ∧ xs = (r,k+1)::ys := by
+  obtain ⟨⟨a,b⟩,ys,hx,hy,rfl⟩ := List.forall₂_cons_left_iff.mp h
+  have hb : 1 ≤ b := hx.2.2.1
+  exact ⟨b-1,ys,hy,by rw [show r = a from hx.2.1,Nat.sub_add_cancel hb]⟩
+
+private lemma five {s xs} (h : List.Forall₂ Fit ((5,2,false) :: s) xs) :
+    ∃ k ys, List.Forall₂ Fit s ys ∧ xs = (5,k+2)::ys := by
+  obtain ⟨⟨a,b⟩,ys,hx,hy,rfl⟩ := List.forall₂_cons_left_iff.mp h
+  have hb : 2 ≤ b := hx.2.2.1
+  exact ⟨b-2,ys,hy,by rw [show 5 = a from hx.2.1,Nat.sub_add_cancel hb]⟩
+
+end FourTail
+
+open FourTail
+
+theorem OMA.solution : OMA.R_Erdos470_erdos_470_variants_odd_weird_10_pow_21_R1_H1_R2_H4_R1_H1_R3_H2_R1_H3_R1_H2_R1_H2_R1_H2_R1_H1_R1_H3_R1_H1_R1_H2_R1_H1_R1_H3_R1_H1_R1_H2_R1_H2_R1_H4_R1_H3_R1.H2 := by
+  refine ⟨?_,?_⟩
+  all_goals
+    intro xs ys input _
+    obtain ⟨hx,hy,hsize⟩ := input
+    obtain _ | ⟨⟨B,m⟩,ys⟩ := ys
+    · simp at hsize
+    have ln : ys.length = 2 := by simpa using hsize
+    obtain ⟨⟨p,r⟩,⟨q,s⟩,rfl⟩ := List.length_eq_two.mp ln
+    obtain ⟨lb,_,hb,ob,hm,lp,_,hp,op,hr,lq,_,hq,oq,hs,_⟩ := hy
+    obtain ⟨_,h1,rfl⟩ := fixed hx
+    obtain ⟨k,_,h2,rfl⟩ := five h1
+    obtain ⟨e,_,h3,rfl⟩ := flexible h2
+    obtain ⟨f,_,h4,rfl⟩ := flexible h3
+    obtain ⟨g,_,h5,rfl⟩ := flexible h4
+    obtain ⟨h,_,h6,rfl⟩ := flexible h5
+    obtain ⟨v,_,h7,rfl⟩ := flexible h6
+    rw [List.forall₂_nil_left_iff.mp h7]
+    obtain ⟨u,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hm.ne'
+    obtain ⟨i,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hr.ne'
+    obtain ⟨j,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hs.ne'
+    change B+2 ≤ p at lp
+    change p+2 ≤ q at lq
+    simp only [List.cons_append,List.nil_append,List.map_cons,List.map_nil,List.prod_cons,
+      List.prod_nil,mul_one]
+    first
+    | simpa only [A,mul_assoc] using finish (C := 53) (T := 67) (k := k) (e := e) (f := f) (g := g)
+        (h := h) (v := v) (u := u) (i := i) (j := j) (by decide) hb hp hq (by decide) ob op oq
+        (by decide) (by omega) (by omega) (by omega) (by omega) (by omega)
+    | simpa only [A,mul_assoc] using finish (C := 53) (T := 71) (k := k) (e := e) (f := f) (g := g)
+        (h := h) (v := v) (u := u) (i := i) (j := j) (by decide) hb hp hq (by decide) ob op oq
+        (by decide) (by omega) (by omega) (by omega) (by omega) (by omega)
+
